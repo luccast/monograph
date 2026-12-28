@@ -51,3 +51,10 @@ html:root[data-mg-surfaces] [data-window-drag-handle] { position: relative; -web
 html:root[data-mg-surfaces] [data-window-drag-handle]::before {
   content: ""; position: absolute; inset: 0 28px 0 0; -webkit-app-region: drag;
 }
+
+/* The column of a Diff that has no folder to read (src/modules/35-panes.js) */
+[data-mg-no-diff] { display: none !important; }
+
+/* Terminal alone in its column: Hermes keeps it at 20vh, pushed to the bottom
+   (`justify-end`) under an empty column. It gets the column instead. */
+[data-tree-split].flex-col.justify-end > div:not([style*="display: none"]):not([style*="0 0 auto"]) { flex-grow: 1 !important; max-height: none !important; }

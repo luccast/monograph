@@ -362,6 +362,16 @@ Breadth, with real clicks and keys. Its model is the stress suite's
   logos; no growth in listeners, observing observers or intervals; no console
   errors.
 
+## Full (`--suite full`)
+
+What `install.sh --full` installs: the add-ons, every companion plugin of
+`extras/`, the tool feed off, in a folder that is no git repository. Terminal,
+Diff and Files are opened and closed by launcher row, letter and shortcut, in
+both places a terminal usually stands, with and without a folder. A pane counts
+as open only when it is what is drawn at its own middle, and Terminal only when
+it has the keyboard too: a blank pane is a failure. About two and a half
+minutes.
+
 ## Stress (`--suite stress`)
 
 The chat under load, every scenario under `perf()` and judged by

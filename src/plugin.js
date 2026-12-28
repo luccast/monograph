@@ -504,7 +504,10 @@ function surfaceRows() {
     const direct = allowed.has(action)
     const combo = direct ? null : shortcutFor(action, fallback)
 
-    return { action, combo, direct, icon, key, label, letter, ready: direct || Boolean(combo) }
+    // Diff has nothing to show in a chat without a folder (35-panes.js).
+    const idle = key === 'diff' && sdk.host?.state?.cwd?.get?.() === ''
+
+    return { action, combo, direct, icon, key, label, letter, ready: !idle && (direct || Boolean(combo)) }
   })
 
   // Surfaces of Monograph's own modules come first, above a rule. A module

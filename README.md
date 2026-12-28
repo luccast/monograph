@@ -157,8 +157,10 @@ Monograph's own rows sit at the top of the surfaces menu, above Hermes':
 
 Other modules: `00-services.js` puts a service logo on each tool row (by tool
 name or URL; a tool with no known service gets a glyph for its kind),
-`05-state.js` writes the state attributes the stylesheet keys on, and
-`50-motion.js` gives dropdown menus their exit.
+`05-state.js` writes the state attributes the stylesheet keys on,
+`35-panes.js` keeps Terminal and Diff from getting stuck (Hermes 1.1.1 leaves
+a blank Terminal behind when Files opens, and a Diff that cannot be closed in
+a chat without a folder), and `50-motion.js` gives dropdown menus their exit.
 
 ## Turns
 
