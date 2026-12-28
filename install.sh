@@ -291,4 +291,5 @@ if [ "$skin" = yes ] && ! grep -Eq '^[[:space:]]*skin:[[:space:]]*["'\'']?monogr
   say "Turn the colours on:   hermes config set display.skin monograph"
 fi
 
+say "Needs the classic look: in newer Hermes, turn off Settings > Appearance > \"Redesigned interface\"."
 say "Undo:                  $repo/install.sh --uninstall"

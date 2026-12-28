@@ -58,6 +58,15 @@ yourself:
 hermes config set display.skin monograph
 ```
 
+### Newer Hermes: use the classic interface
+
+Newer Hermes (seen in 1.1.1) has a redesigned interface, on by default. Monograph is made for
+the classic one: turn off **Settings > Appearance > "Redesigned interface"**.
+While the redesign is on, Monograph's layout and styles stay off and a notice
+says so (dismiss it and it does not come back); the skin's colours still apply.
+Switching takes effect at once, both ways. The companion plugins in `extras/`
+do not check this and keep running.
+
 ### Update
 
 ```sh

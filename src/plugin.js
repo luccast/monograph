@@ -3599,10 +3599,137 @@ const SHARED = { surfaces: [] }
 
 /* __MG_MODULES__ */
 
-export default {
-  id: ID,
-  name: 'Monograph',
-  register(ctx) {
+// Takes everything of ours off the page but data-mg-ready, which the skin's
+// first-paint veil waits for: its two callers decide on that one.
+function unpaint() {
+  const root = document.documentElement
+
+  document.getElementById(STYLE_ID)?.remove()
+  delete root.dataset.mgTools
+  delete root.dataset.mgThinking
+  delete root.dataset.mgMotion
+  delete root.dataset.mgDensity
+  root.style.removeProperty('--mg-greeting')
+  root.style.removeProperty('--mg-lights-x')
+  root.style.removeProperty('--mg-lights-y')
+}
+
+// @shell-gate {
+// Hermes' redesigned interface (<html data-shell="portal">, on by default in
+// 1.1.1) has its own markup and its own tokens. Our rules match only pieces of it
+// and leave it half dressed, so there the look stays off and a notice says how
+// to get it. Hermes switches interface without a reload: so does this.
+const SHELL_NOTICE = 'monograph-shell'
+const SHELL_SETTING = '/settings?tab=config:appearance&setting=simplifiedAgents'
+
+function shellGate(ctx, start) {
+  const root = document.documentElement
+  const redesigned = () => root.dataset.shell === 'portal'
+  let undo = null // the running look's cleanups; null while it is off
+  let told = false
+
+  // The look's own ctx: what it registers can be taken back when the interface
+  // changes, not only when the plugin unloads. (A disposer may run twice.)
+  const scoped = () =>
+    new Proxy(ctx, {
+      get(target, key) {
+        const value = target[key]
+
+        if (key === 'onDispose') {
+          return fn => void undo.push(fn)
+        }
+
+        if (typeof value !== 'function' || !['register', 'registerMany', 'registerSettingsPage', 'onEvent'].includes(key)) {
+          return value
+        }
+
+        return (...args) => {
+          const off = value(...args)
+
+          if (typeof off === 'function') {
+            undo?.push(off)
+          }
+
+          return off
+        }
+      }
+    })
+
+  const stop = () => {
+    const cleanups = undo ?? []
+
+    undo = null
+
+    for (const fn of cleanups.reverse()) {
+      try {
+        fn()
+      } catch (error) {
+        console.warn('[monograph] cleanup failed:', error)
+      }
+    }
+  }
+
+  const tell = () => {
+    if (told || ctx.storage?.get?.('shellNotice', null) === 'dismissed') {
+      return
+    }
+
+    told = true
+    sdk.host?.notify?.({
+      action: { label: 'Open setting', onClick: () => sdk.host?.navigate?.(SHELL_SETTING) },
+      id: SHELL_NOTICE,
+      kind: 'warning',
+      message: 'It needs the classic interface. Turn off "Redesigned interface" in Settings > Appearance.',
+      onDismiss: () => ctx.storage?.set?.('shellNotice', 'dismissed'),
+      persistent: true,
+      title: 'Monograph is paused'
+    })
+  }
+
+  const check = () => {
+    if (redesigned()) {
+      if (undo) {
+        // Nobody owns the stylesheet now, so the look's delayed teardown
+        // leaves it, and data-mg-ready, to us.
+        const style = document.getElementById(STYLE_ID)
+
+        stop()
+
+        if (style) {
+          style.dataset.owner = ''
+        }
+
+        unpaint()
+      }
+
+      // Lifts the skin's veil, which would hold the window blank for 1.5s.
+      root.dataset.mgReady = VERSION
+      tell()
+    } else if (!undo) {
+      undo = []
+      start(scoped())
+
+      if (told) {
+        // Same id: takes the place of the notice, then goes by itself.
+        told = false
+        sdk.host?.notify?.({ durationMs: 3000, id: SHELL_NOTICE, kind: 'success', message: 'Monograph is on.' })
+      }
+    }
+  }
+
+  const observer = new MutationObserver(check)
+
+  ctx.onDispose(() => {
+    observer.disconnect()
+    stop()
+  })
+  observer.observe(root, { attributeFilter: ['data-shell'], attributes: true })
+  check()
+}
+// } @shell-gate
+
+const LOOK = {
+  start(ctx) {
     const root = document.documentElement
     const head = document.head
     const owner = `${Date.now()}-${Math.random()}`
@@ -3878,16 +4005,15 @@ export default {
           return
         }
 
-        style.remove()
+        unpaint()
         delete root.dataset.mgReady
-        delete root.dataset.mgTools
-        delete root.dataset.mgThinking
-        delete root.dataset.mgMotion
-        delete root.dataset.mgDensity
-        root.style.removeProperty('--mg-greeting')
-        root.style.removeProperty('--mg-lights-x')
-        root.style.removeProperty('--mg-lights-y')
       }, 600)
     })
   }
+}
+
+export default {
+  id: ID,
+  name: 'Monograph',
+  register: ctx => shellGate(ctx, LOOK.start)
 }
