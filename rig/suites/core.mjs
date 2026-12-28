@@ -322,7 +322,8 @@ export async function run() {
     const seen = await page
       .waitForFunction(
         ({ marker, running }) => {
-          for (const bubble of document.querySelectorAll('[data-mg-queued]')) {
+          // Hermes 1.1 draws the prompt itself once its turn starts; ours stands in where it does not.
+          for (const bubble of document.querySelectorAll('[data-mg-queued], [data-slot="aui_user-message-root"]')) {
             const text = (bubble.querySelector('[data-slot="aui_user-message-text"]') ?? bubble).textContent ?? ''
             const pair = bubble.closest('[data-slot="aui_turn-pair"]')
             const slots = pair ? [...pair.querySelectorAll(running)].map(node => node.dataset.slot) : []
@@ -331,6 +332,8 @@ export async function run() {
             if (text.includes(marker) && slots.length) {
               return {
                 bubble: text.trim(),
+                ours: 'mgQueued' in bubble.dataset,
+                copies: [...document.querySelectorAll('[data-slot="aui_user-message-text"]')].filter(node => node.textContent.includes(marker) && node.checkVisibility()).length,
                 pairPrompt: (pair.querySelector('[data-slot="aui_user-message-root"]:not([data-mg-queued])')?.textContent ?? '').trim().slice(0, 60),
                 running: slots,
                 size: `${Math.round(rect.width)}x${Math.round(rect.height)}`,
@@ -349,7 +352,7 @@ export async function run() {
 
     if (!seen) {
       entry.evidence.after60s = await thread()
-      must(false, 'no [data-mg-queued] bubble with prompt two\'s text appeared in a running turn within 60s of releasing prompt one')
+      must(false, 'no bubble with prompt two\'s text appeared in a running turn within 60s of releasing prompt one')
       await shot(entry, 'c-no-bubble')
 
       return
@@ -362,16 +365,18 @@ export async function run() {
     Object.assign(entry.evidence, {
       bubbleAfterReleaseMs: Date.now() - released,
       bubbleText: seen.bubble,
+      drawnBy: seen.ours ? 'Monograph' : 'Hermes',
       bubbleSize: seen.size,
       turnRunning: seen.running,
       turnPrompt: seen.pairPrompt,
-      stillRunningAfterScreenshot: after.runningPairs.some(Boolean) && after.queuedBubbles.length === 1,
+      stillRunningAfterScreenshot: after.runningPairs.some(Boolean) && after.queuedBubbles.length === (seen.ours ? 1 : 0),
       mockPrompts: mock.receivedPrompts.map(prompt => prompt.match(/MG_RIG_\w+/)?.[0] ?? prompt.slice(0, 30))
     })
 
     must(seen.bubble === QUEUED, `the bubble reads ${JSON.stringify(seen.bubble)}, prompt two was ${JSON.stringify(QUEUED)}`)
     must(seen.visible, 'the bubble is in the page but not visible')
-    must(seen.pairPrompt.includes('MG_RIG_FIRST'), `the bubble sits in the turn of ${JSON.stringify(seen.pairPrompt)}, not in prompt one's`)
+    must(seen.copies === 1, `prompt two is drawn ${seen.copies} times`)
+    must(!seen.ours || seen.pairPrompt.includes('MG_RIG_FIRST'), `the bubble sits in the turn of ${JSON.stringify(seen.pairPrompt)}, not in prompt one's`)
     must(entry.evidence.stillRunningAfterScreenshot, 'the turn had ended (or the bubble had gone) by the time the screenshot was taken, so the picture does not show both')
   })
 
@@ -390,7 +395,7 @@ export async function run() {
           () => {
             const rows = [...document.querySelectorAll('[data-slot="aui_assistant-message-root"]')]
 
-            return rows.length > 0 && rows.every(row => row.dataset.mgSeg) && !document.querySelector('[data-mg-anim]')
+            return rows.length > 0 && rows.every(row => row.dataset.mgSeg || row.querySelector(':scope > [data-slot="aui_work-folded-message"]')) && !document.querySelector('[data-mg-anim]')
           },
           undefined,
           { polling: 50, timeout: 10_000 }
@@ -404,6 +409,7 @@ export async function run() {
       page.evaluate(() => {
         const ROW = '[data-slot="aui_assistant-message-root"]'
         const CONTENT = '[data-slot="aui_assistant-message-content"]'
+        const NATIVE = '[data-slot="aui_turn-work-summary"]'
         const shown = node => node.checkVisibility() && node.getBoundingClientRect().height > 0
         const label = node => (node?.querySelector('[data-slot="aui_user-message-text"]') ?? node)?.textContent?.trim().match(/MG_RIG_\w+/)?.[0] ?? '?'
 
@@ -437,16 +443,24 @@ export async function run() {
             continue
           }
 
-          let segment = { prompt: label(pair.querySelector('[data-slot="aui_user-message-root"]:not([data-mg-queued])')), queued: false, rows: [] }
+          let segment = { prompt: label(pair.querySelector('[data-slot="aui_user-message-root"]:not([data-mg-queued])')), queued: false, native: 0, nativeShown: 0, rows: [] }
 
           out.push(segment)
 
           for (const child of group.children) {
             if (child.matches('[data-mg-queued]')) {
-              segment = { prompt: label(child), queued: true, rows: [] }
+              segment = { prompt: label(child), queued: true, native: 0, nativeShown: 0, rows: [] }
               out.push(segment)
-            } else if (child.matches(ROW)) {
-              segment.rows.push(describe(child))
+            } else {
+              // Hermes 1.1 folds calls into lines of its own, above a row or in it.
+              const native = [child, ...child.querySelectorAll(NATIVE)].filter(node => node.matches(NATIVE))
+
+              segment.native += native.length
+              segment.nativeShown += native.filter(shown).length
+
+              if (child.matches(ROW) && !child.querySelector(':scope > [data-slot="aui_work-folded-message"]')) {
+                segment.rows.push(describe(child))
+              }
             }
           }
         }
@@ -465,7 +479,7 @@ export async function run() {
         const work = rows.slice(0, -1)
         const answer = rows.at(-1)
         const tools = rows.reduce((sum, row) => sum + row.tools, 0)
-        const hasWork = tools > 0 || work.length > 0 || answer.notes > 1
+        const hasWork = tools > 0 || work.length > 0 || answer.notes > 1 || segment.native > 0
         const name = `${segment.prompt}${segment.queued ? ' (queued)' : ''}`
         const tag = `${where}, ${name}`
 
@@ -496,6 +510,7 @@ export async function run() {
         must(work.every(row => row.notesShown === 0), `${tag}: a work row still shows its text`)
         must(work.every(row => row.head || row.display === 'none' || row.height === 0), `${tag}: a work row is still laid out (${work.map(row => `${row.display}/${row.height}px`).join(', ')})`)
         must(answer.lastNoteShown && answer.height > 0 && answer.lastNote, `${tag}: the answer is not visible`)
+        must(segment.nativeShown === 0, `${tag}: Hermes' own fold line shows beside ours`)
         must(answer.notesShown === 1, `${tag}: the answer row shows ${answer.notesShown} of its ${answer.notes} messages, expected only the last`)
       }
 

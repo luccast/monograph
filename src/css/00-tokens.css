@@ -134,6 +134,8 @@
   --ui-red: var(--mg-text) !important;
   --ui-orange: var(--mg-text-2) !important;
   --ui-yellow: var(--mg-text-2) !important;
+  /* 1.1: every "needs you" and warning mark (bg-ds-warning), full strength. */
+  --ui-status-warning: var(--mg-text) !important;
   --ui-green: var(--mg-text-2) !important;
   --ui-cyan: var(--mg-text-3) !important;
   --ui-blue: var(--mg-text) !important;

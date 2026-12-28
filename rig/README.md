@@ -644,3 +644,18 @@ file in `rig/`, `rig/suites/`, `scripts/` and on `build.mjs`, makes a release
 build in a temporary folder and checks that too, and fails on a check id
 listed twice in one suite's `checks` (or reusing `a`, the boot check). Run it
 after every merge: a duplicate import once broke four suites at load.
+
+## Tool feed (`MG_RIG_FEED=off`)
+
+Sets `display.tool_progress: false` in the sandbox, as `install.sh --full`
+does. Hermes then draws no tool rows and no fold of its own, so checks that
+need tool rows on screen fail there: core d, appearance p4 and p14, battery b9
+and most of logos.
+
+## Hermes 1.1.1
+
+The rig was run against 1.1.1 with a prepared checkout. That release removed
+`apps/desktop/e2e/fixtures.ts` and `test.ts` (take them from `2bd378ed1b`), no
+longer puts `@playwright/test` and `pngjs` in the root `node_modules` (link
+them there), and starts in the redesigned interface (seed the sandbox's
+`ui-preferences.json` with `hermes.desktop.agentShell.v1` set to `'false'`).

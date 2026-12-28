@@ -326,6 +326,13 @@ export async function boot(suite = {}) {
     results.notes.push('skin: skin/monograph.yaml installed in the sandbox and selected (display.skin: monograph)')
   }
 
+  // MG_RIG_FEED=off: what `install.sh --full` sets, display.tool_progress
+  // false. Hermes then draws no tool feed and does not fold a finished turn.
+  if (process.env.MG_RIG_FEED === 'off') {
+    extra = /^display:\s*$/m.test(extra) ? extra.replace(/^display:\s*$/m, 'display:\n  tool_progress: false') : `${extra}${extra && !extra.endsWith('\n') ? '\n' : ''}display:\n  tool_progress: false\n`
+    results.notes.push('tool feed: off (display.tool_progress: false)')
+  }
+
   // No update check: it would run git in the Hermes checkout.
   writeMockProviderConfig(sandbox.hermesHome, mock.url, undefined, `updates:\n  check: false\n${extra}`)
   writeEnvFile(sandbox.hermesHome)

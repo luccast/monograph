@@ -101,9 +101,25 @@
    tried on those elements only, not on every element of the page (the
    earlier :is() lists ending in a descendant combinator cost about 200 ms of
    style work per traced reply). */
-[data-mg-work="closed"]:not(:has([data-slot^="tool-approval"], input, textarea, [role="radio"], [role="checkbox"])) {
+/* Nor is what Hermes 1.1 keeps in view when it folds a turn: an image the
+   reader asked for, an app or plugin waiting to be connected, a theme or
+   setup card (keepsWhenWorkFolded in lib/tool-render-class.ts), and a device
+   permission or the Undo of a saved job. */
+[data-mg-work="closed"]:not([data-connector-offer], [data-theme-picker], [data-theme-settled], [data-setup-beat], [data-setup-beat-settled]):not(:has([data-slot^="tool-approval"], input, textarea, [role="radio"], [role="checkbox"], [data-slot="aui_generated-image"], [data-connector-offer], [data-theme-picker], [data-theme-settled], [data-setup-beat], [data-setup-beat-settled], [data-slot="device-consent-card"], [data-slot="cron-undo"])) {
   display: none !important;
 }
+
+/* Hermes' own line for folded calls (1.1), under ours once ours is open: the
+   prose's left edge, full strength, the rows' 28px. Between our line and the
+   first row it needs our line in the flow, not over the row's room. */
+[data-slot="aui_turn-work-summary"][data-conversation-scaffold] { opacity: 1; font-size: 12.5px; color: var(--mg-text-3); }
+[data-slot="aui_response-group"] > [data-slot="aui_turn-work-summary"] { padding-left: 12px; }
+[data-slot="aui_turn-work-summary"][data-mg-sole] { display: none; }
+[data-slot="aui_turn-work-summary"] button { align-items: center !important; min-height: 28px; }
+[data-slot="aui_turn-work-summary"] button:is(:hover, :focus-visible) { color: var(--mg-text); --conversation-scaffold-text: var(--mg-text); }
+.mg-line[data-mg-apart] { margin-bottom: 0; }
+[data-slot="aui_response-group"] > [data-slot="aui_assistant-message-root"][data-mg-head][data-mg-apart] { padding-top: 0; }
+:root[data-mg-tools="hidden"] [data-slot="aui_turn-work-summary"] { display: none !important; }
 
 /* A fold is one frame: no height runs (a height animated over 320 ms laid
    the thread out in every frame, and each step moved the rows above the

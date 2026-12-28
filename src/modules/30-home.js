@@ -394,6 +394,9 @@ const homeAsked = new Set()
 // Sessions at a route whose thread has shown a message in this window.
 const homeFilled = new Set()
 
+// The main chat's last session route, with the runtime it was bound to.
+let homeBound = { id: null, runtime: null }
+
 // The composer an underside belongs to: the main chat (address 'new', the
 // draft), a tab (its stored session id), or null for anything home stays
 // out of (popped out, a hidden tab, no chat surface).
@@ -459,6 +462,15 @@ function homeVerdict(anchor) {
     if (!id || !runtime) {
       return { address: null, show: false, watch: false }
     }
+
+    // On a switch the route can name the next session while the runtime and
+    // the thread are still the last one's (Hermes 1.1): those messages say
+    // nothing about this session. Read again once its own runtime is bound.
+    if (id !== homeBound.id && runtime === homeBound.runtime) {
+      return { address: null, show: false, watch: false }
+    }
+
+    homeBound = { id, runtime }
 
     // A thread that has drawn a message is not watched (a subtree observer
     // on a streaming thread), and its session is not taken for empty again

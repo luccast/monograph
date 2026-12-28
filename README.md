@@ -306,8 +306,8 @@ it lists each missing hook and the file that uses it. Exit 2: no source to
 check against (an app installed without the source). `install.sh` runs it
 every time.
 
-Monograph was last checked against Hermes commit `2bd378ed1b` (5 November
-2026); `selectors.lock.json` records it. On a different Hermes the doctor says
+Monograph was last checked against Hermes commit `4f19896848` (1.1.1, 24
+December 2026); `selectors.lock.json` records it. On a different Hermes the doctor says
 what no longer matches.
 
 ## Source layout

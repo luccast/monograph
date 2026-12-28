@@ -1174,7 +1174,8 @@ export async function run() {
     await sleep(300)
     entry.evidence.after = await pill()
     must(levelsSeen.length >= Math.min(3, group.levels.length), `a drag from end to end passed through ${levelsSeen.length} level(s): ${levelsSeen.join(', ')}`)
-    must(levelsSeen.at(-1) === group.levels.at(-1), `the drag ended on ${levelsSeen.at(-1)}, not the last level ${group.levels.at(-1)}`)
+    // 1.1 adds what the route sends: "Ultra (sends Max on this route)".
+    must(levelsSeen.at(-1)?.replace(/ \(.*\)$/, '') === group.levels.at(-1), `the drag ended on ${levelsSeen.at(-1)}, not the last level ${group.levels.at(-1)}`)
     must(entry.evidence.after !== entry.evidence.before, `the pill still reads ${entry.evidence.after}`)
   })
 
@@ -1728,7 +1729,14 @@ export async function run() {
         const corner = [...document.querySelectorAll('[data-titlebar-cluster="left"] button')].filter(shown).map(node => node.getBoundingClientRect())
         const cornerRight = Math.round(Math.max(0, ...corner.filter(rect => rect.top < 40).map(rect => rect.right)))
         const sidebar = document.querySelector('[data-tour="sessions-sidebar"]')
-        const left = first ? Math.round(first.getBoundingClientRect().left) : null
+        // A full strip scrolls to the open tab: what counts is where it is seen.
+        let strip = first?.parentElement
+
+        while (strip && !(strip.scrollWidth > strip.clientWidth + 1 && getComputedStyle(strip).overflowX !== 'visible')) {
+          strip = strip.parentElement
+        }
+
+        const left = first ? Math.round(Math.max(first.getBoundingClientRect().left, strip?.getBoundingClientRect().left ?? -Infinity)) : null
         const clear = Math.max(Math.round(lightsX), cornerRight)
         // Where the main zone (the one holding the tabs) starts: only a zone
         // that starts under the corner can have its tabs drawn there.

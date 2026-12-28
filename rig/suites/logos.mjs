@@ -56,7 +56,7 @@ const TURNS = {
     { name: 'web_search', args: { query: 'mg logos web' }, want: { family: 'search' }, find: 'mglogosweb' },
     { name: 'memory', args: { action: 'read', target: 'memory' }, want: { family: 'memory' }, find: 'memory' },
     { name: 'skills_list', args: {}, want: { family: 'skills' }, find: 'skill' },
-    { name: 'session_search', args: { query: 'mg logos recall' }, want: { family: 'memory' }, find: 'sessionsearch', historyOnly: true },
+    { name: 'session_search', args: { query: 'mg logos recall' }, want: { family: 'memory' }, find: 'mglogosrecall', historyOnly: true },
     { name: 'vision_analyze', args: { image_url: 'mg-logos.png', question: 'what' }, want: { family: 'vision' }, find: 'analyzedimage' },
     { name: 'browser_navigate', args: { url: 'https://example.com/mg-logos' }, want: { family: 'browser' }, find: 'examplecommglogos', historyOnly: true, with: { name: 'terminal', args: { command: 'echo paired' } } },
     { name: 'mg_rig_unknown_tool', args: {}, want: { family: 'tools' }, find: 'mgrigunknowntool', historyOnly: true, with: { name: 'terminal', args: { command: 'echo paired' } } },

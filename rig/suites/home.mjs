@@ -64,6 +64,13 @@ const SEEDED = Array.from({ length: 500 }, (_, i) => ({
 const SEED = `
 import json, sys, time
 from hermes_state import SessionDB
+def write(db, fn):
+    # 1.1 keeps SessionDB to the plugin guide's methods; the seed is the rig's own database.
+    if hasattr(type(db), '_execute_write'):
+        return db._execute_write(fn)
+    import os, sqlite3
+    with sqlite3.connect(os.path.join(os.environ['HERMES_HOME'], 'state.db'), timeout=30) as c:
+        fn(c)
 spec = json.load(open(sys.argv[1]))
 db = SessionDB()
 now = time.time()
@@ -73,7 +80,7 @@ for s in spec:
     db.append_message(s['id'], 'user', s['prompt'], timestamp=t - 1)
     db.append_message(s['id'], 'assistant', 'A seeded reply.', timestamp=t)
     db.set_session_title(s['id'], s['title'])
-    db._execute_write(lambda c, s=s, t=t: c.execute('UPDATE sessions SET started_at=? WHERE id=?', (t - 5, s['id'])))
+    write(db, lambda c, s=s, t=t: c.execute('UPDATE sessions SET started_at=? WHERE id=?', (t - 5, s['id'])))
 print('seeded', len(spec))
 `
 
@@ -319,9 +326,16 @@ export async function run() {
 const EMPTY_SEED = `
 import sys, time
 from hermes_state import SessionDB
+def write(db, fn):
+    # 1.1 keeps SessionDB to the plugin guide's methods; the seed is the rig's own database.
+    if hasattr(type(db), '_execute_write'):
+        return db._execute_write(fn)
+    import os, sqlite3
+    with sqlite3.connect(os.path.join(os.environ['HERMES_HOME'], 'state.db'), timeout=30) as c:
+        fn(c)
 db = SessionDB()
 db.create_session(sys.argv[1], 'desktop', model=None, profile_name='default')
-db._execute_write(lambda c: c.execute('UPDATE sessions SET started_at=? WHERE id=?', (time.time() - 30, sys.argv[1])))
+write(db, lambda c: c.execute('UPDATE sessions SET started_at=? WHERE id=?', (time.time() - 30, sys.argv[1])))
 print('empty session', sys.argv[1])
 `
 
@@ -1059,7 +1073,12 @@ async function runAll() {
 
     const homePinned = async () => {
       await click(page.locator('[data-slot="sidebar"] .hover-marquee-inner', { hasText: 'Reading list' }).first())
-      await page.waitForFunction(() => location.hash === '#/mg_home_007', null, { timeout: 10_000 })
+      // 1.1 shows a session that already has a tab in that tab, route unchanged.
+      await page.waitForFunction(
+        () => location.hash === '#/mg_home_007' || [...document.querySelectorAll('[data-role="user"]')].some(node => node.checkVisibility() && node.textContent.includes('Seeded prompt 7')),
+        null,
+        { timeout: 10_000 }
+      )
       await sleep(800)
       await openHome()
       await waitRows()

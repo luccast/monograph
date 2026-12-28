@@ -568,7 +568,12 @@ export async function run() {
         const head = [...document.querySelectorAll('[data-slot="aui_assistant-message-root"][data-mg-head]')].find(node => node.checkVisibility())
         // The line is an element of ours before the row (div.mg-line), no
         // longer the row's ::before: what it shows is its visible text.
-        const line = head?.previousElementSibling?.classList.contains('mg-line') ? head.previousElementSibling : null
+        // Hermes' own line for folded calls (1.1) may stand between the two.
+        let line = head?.previousElementSibling ?? null
+
+        while (line && !line.classList.contains('mg-line')) {
+          line = line.matches('[data-slot="aui_turn-work-summary"]') ? line.previousElementSibling : null
+        }
 
         return head ? { before: line ? line.innerText.replace(/\s+/g, ' ').trim() : getComputedStyle(head, '::before').content, after: getComputedStyle(head, '::after').content } : null
       })
@@ -1156,8 +1161,20 @@ export async function run() {
         const users = [...viewport.querySelectorAll('[data-role="user"]')]
         const anchor = users.find(node => node.getBoundingClientRect().bottom > top + 8) ?? null
         // Tool rows not hidden by their own style (a folded turn hides them
-        // through its parent, which is not what is tested here).
-        const tools = [...viewport.querySelectorAll('[data-role="assistant"] :is([data-slot="tool-block"], [data-tool-summary])')].filter(node => getComputedStyle(node).display !== 'none').length
+        // through its parent or data-mg-work, which is not what is tested here).
+        const tools = [...viewport.querySelectorAll('[data-role="assistant"] :is([data-slot="tool-block"], [data-tool-summary]), [data-slot="aui_turn-work-summary"]')].filter(node => {
+          const work = node.dataset.mgWork
+
+          delete node.dataset.mgWork
+
+          const drawn = getComputedStyle(node).display !== 'none'
+
+          if (work !== undefined) {
+            node.dataset.mgWork = work
+          }
+
+          return drawn
+        }).length
 
         return {
           anchor: anchor ? users.indexOf(anchor) : -1,

@@ -711,7 +711,7 @@ const elapsedLabel = seconds => {
 const ROW = '[data-slot="aui_assistant-message-root"]'
 const RUNNING = '#mf-live, [data-slot="aui_turn-activity"], [data-slot="aui_response-loading"]'
 const CONTENT = '[data-slot="aui_assistant-message-content"]'
-const ROW_MARKS = ['mgSeg', 'mgPart', 'mgHead', 'mgWorked', 'mgSteps', 'mgOpen', 'mgAnim', 'role', 'tabindex', 'aria-expanded', 'aria-label']
+const ROW_MARKS = ['mgSeg', 'mgApart', 'mgPart', 'mgHead', 'mgWorked', 'mgSteps', 'mgOpen', 'mgAnim', 'role', 'tabindex', 'aria-expanded', 'aria-label']
 const BUSY = '[data-slot="aui_turn-activity"], [data-slot="aui_response-loading"]'
 const STORED_ID = /^(\d+\.\d+)-\d+-(?:user|assistant)$/
 const STREAM_ID = /^assistant-stream-/
@@ -725,6 +725,12 @@ const THREAD = '[data-slot="aui_thread-content"]'
 const VIEWPORT = '[data-slot="aui_thread-viewport"]'
 const PAIR = '[data-slot="aui_turn-pair"]'
 const GROUP = '[data-slot="aui_response-group"]'
+// Hermes 1.1 folds a finished turn's tool calls itself, into lines of its own
+// (turn-work-fold.tsx): in the group above a row, or between a row's parts. A
+// row left with nothing but folded work carries a mark, and Hermes hides it.
+// With display.tool_progress off there are none, and the work is all ours.
+const WORK_LINE = '[data-slot="aui_turn-work-summary"]'
+const EMPTIED = ':scope > [data-slot="aui_work-folded-message"]'
 const NEEDS_READER = '[data-slot^="tool-approval"], input, textarea, [role="radio"], [role="checkbox"]'
 
 // Work done per frame on a thread that has just been mounted (a long history
@@ -2128,9 +2134,32 @@ function turnDecor() {
 
   // What a finished segment's rows should carry, as [node, name, value].
   const dress = (pair, segment, next, wasLive, writes, lines) => {
-    const { rows } = segment
+    // Rows Hermes hides have no line and no answer; all of them, if it hid all.
+    const drawn = segment.rows.filter(row => !row.querySelector(EMPTIED))
+    const rows = drawn.length ? drawn : segment.rows
     const head = rows[0]
-    const answer = rows[rows.length - 1]
+    // Work can land after the answer (a late call, in a row of its own).
+    const answer = rows.findLast(row => row.querySelector(`${CONTENT} > .aui-md`)) ?? rows[rows.length - 1]
+    const native = nativeLines(segment.rows)
+
+    // Opening a line of Hermes' brings a hidden row back, which may be the
+    // first now: the fold is the turn's, so it goes with the turn's line.
+    if (!folds.has(head)) {
+      const held = segment.rows.find(row => folds.has(row))
+
+      if (held) {
+        folds.set(head, folds.get(held))
+      }
+    }
+
+    for (const row of segment.rows) {
+      if (!rows.includes(row)) {
+        unmark(row, writes)
+        unwork(row, writes)
+        finishedRows.add(row)
+        lines.push([row, null])
+      }
+    }
 
     // With the turn's own prompt hidden as a left-over copy, nothing says when
     // these rows began: no duration rather than a wrong one.
@@ -2164,7 +2193,14 @@ function turnDecor() {
       notes -= 1
     }
 
-    const parts = [calls && plural(calls, 'tool call'), notes && plural(notes, 'message')].filter(Boolean)
+    // Hermes' line counts only a single kind of work ("Ran 3 commands");
+    // "Worked for 2m" does not say how many calls are behind it.
+    const counts = native.filter(line => line.querySelector('button[aria-expanded="true"]') === null).map(line => RUN_CLAUSE.exec(line.textContent)?.[1])
+    const uncounted = counts.some(count => !count)
+
+    calls += counts.reduce((sum, count) => sum + Number(count ?? 0), 0)
+
+    const parts = [uncounted ? 'tool calls' : calls && plural(calls, 'tool call'), notes && plural(notes, 'message')].filter(Boolean)
     const steps = parts.join(', ') || (thoughts ? 'reasoning' : null)
     const state = !steps ? 'plain' : disclose(folds, head, REST).phase === 'open' ? 'open' : 'closed'
     const key = head.dataset.messageId ?? ''
@@ -2191,7 +2227,7 @@ function turnDecor() {
           const lastProse = kids.findLastIndex(kid => kid.classList.contains('aui-md'))
 
           kids.forEach((kid, at) => {
-            if (at < lastProse || kid.matches('[data-slot="tool-block"], [data-slot="aui_thinking-disclosure"]')) {
+            if (at < lastProse || kid.matches(`${WORK_LINE}, [data-slot="tool-block"], [data-slot="aui_thinking-disclosure"]`)) {
               work.add(kid)
             }
           })
@@ -2207,6 +2243,16 @@ function turnDecor() {
 
     for (const row of rows) {
       workMarks(row, work, state, writes)
+    }
+
+    for (const line of native) {
+      if (line.parentElement?.matches(GROUP)) {
+        writes.push([line, 'mgWork', state])
+      }
+
+      // The only one, opened: ours already heads its rows. (A delegation's
+      // line holds its list of tasks too, and stays.)
+      writes.push([line, 'mgSole', native.length === 1 && line.childElementCount === 1 && line.querySelector('button[aria-expanded="true"]') ? '' : null])
     }
 
     for (const row of rows) {
@@ -2238,6 +2284,17 @@ function turnDecor() {
 
     return fresh
   }
+
+  // The lines Hermes drew for these rows: above them in the group, and in them.
+  const nativeLines = rows =>
+    rows.flatMap(row => {
+      const above = row.previousElementSibling
+
+      return [...(above?.matches(WORK_LINE) ? [above] : lineAbove(above)), ...row.querySelectorAll(`${CONTENT} ${WORK_LINE}`)]
+    })
+
+  // Ours may stand between Hermes' line and the row until it is put in place.
+  const lineAbove = node => (node?.classList.contains('mg-line') && node.previousElementSibling?.matches(WORK_LINE) ? [node.previousElementSibling] : [])
 
   // row → the elements in it (itself included) that carry data-mg-work
   const worked = new WeakMap()
@@ -2533,8 +2590,27 @@ function turnDecor() {
   const ownerOf = new WeakMap() // line → its row or bubble
   const isBubble = node => 'mgQueued' in node.dataset
   const isGroup = node => node.matches(GROUP)
+  // Where a row's line goes: right before it, or before the lines of Hermes'
+  // (and the rows it emptied) that belong to the same turn above it.
+  const anchorOf = row => {
+    let at = row
+
+    for (let up = row.previousElementSibling; up && (up.matches(WORK_LINE) || lines.has(up) || (up.matches(ROW) && up.querySelector(EMPTIED))); up = up.previousElementSibling) {
+      // Another turn's line ends the search.
+      if (lines.has(up) && ownerOf.get(up) !== row) {
+        break
+      }
+
+      if (!lines.has(up)) {
+        at = up
+      }
+    }
+
+    return at
+  }
+
   const inPlace = (line, owner) =>
-    isGroup(owner) ? line.parentElement === owner && !line.nextElementSibling : isBubble(owner) ? line.previousElementSibling === owner : line.nextElementSibling === owner
+    isGroup(owner) ? line.parentElement === owner && !line.nextElementSibling : isBubble(owner) ? line.previousElementSibling === owner : line.nextElementSibling === anchorOf(owner)
 
   const syncLine = (row, spec) => {
     let line = lineOf.get(row)
@@ -2576,9 +2652,16 @@ function turnDecor() {
       if (isGroup(row)) {
         row.appendChild(line)
       } else if (row.parentElement) {
-        row.parentElement.insertBefore(line, isBubble(row) ? row.nextElementSibling : row)
+        row.parentElement.insertBefore(line, isBubble(row) ? row.nextElementSibling : anchorOf(row))
       }
     }
+
+    // Something of Hermes' stands between the line and its row: opened, the
+    // line takes its room in the flow instead of the row's (33-turns.css).
+    const apart = !isBubble(row) && !isGroup(row) && line.nextElementSibling !== row && row.dataset.mgSeg === 'open'
+
+    put(line, 'mgApart', apart ? '' : null)
+    put(row, 'mgApart', apart ? '' : null)
 
     put(line, 'mgWorking', spec.working ? '' : null)
 
@@ -2906,12 +2989,23 @@ function turnDecor() {
   const toggle = head => {
     const rows = [head]
 
-    for (let row = head.nextElementSibling; row?.matches(ROW); row = row.nextElementSibling) {
+    for (let row = head.nextElementSibling; row?.matches(`${ROW}, ${WORK_LINE}`); row = row.nextElementSibling) {
       rows.push(row)
     }
 
     animate(rows)
-    put(head, 'mgOpen', disclose(folds, head, PRESS).phase === 'open' ? '' : null)
+
+    const open = disclose(folds, head, PRESS).phase === 'open'
+
+    put(head, 'mgOpen', open ? '' : null)
+
+    // One line of Hermes' behind ours: one press opens both.
+    const native = open ? nativeLines(rows.filter(row => row.matches(ROW))) : []
+    const inner = native.length === 1 ? native[0].querySelector('button[aria-expanded="false"]') : null
+
+    if (inner) {
+      window.setTimeout(() => inner.isConnected && inner.click(), 0)
+    }
 
     const thread = head.closest(THREAD)
 
